@@ -1,0 +1,27 @@
+# ============================================================
+# subtitle_tool - .gitignore
+# 开源上传时排除敏感文件、二进制、打包产物
+# ============================================================
+
+# ⚠️ 敏感文件：真实密钥只存这里，绝对不可提交！
+# 复制 secrets.json.example 为 secrets.json 并填入真实 key
+secrets.json
+
+# 打包产物（59MB）
+dist/
+
+# 内置 ffmpeg 二进制（87MB，体积大）
+ffmpeg_bin/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 敏感文件：阿里云 RAM 子账号 AK/SK（若重新生成，勿提交）
+ram_accounts.csv
+
+# 本地授权数据
+license.json
+
+# macOS
+.DS_Store

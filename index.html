@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中文字幕生成工具</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    min-height: 100vh; color: #eee; display: flex;
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  .card {
+    background: rgba(255,255,255,0.05); border-radius: 16px;
+    padding: 40px; width: 100%; max-width: 520px;
+    backdrop-filter: blur(10px); box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  h1 { font-size: 24px; text-align: center; margin-bottom: 8px; }
+  .sub { text-align: center; color: #aaa; font-size: 14px; margin-bottom: 30px; }
+  .drop {
+    border: 2px dashed #4a90d9; border-radius: 12px; padding: 40px 20px;
+    text-align: center; cursor: pointer; transition: all 0.2s; color: #8ab4f8;
+  }
+  .drop:hover, .drop.drag { background: rgba(74,144,217,0.1); border-color: #7fb3ff; }
+  .drop .icon { font-size: 48px; margin-bottom: 12px; }
+  .file-info { margin-top: 16px; font-size: 14px; color: #ccc; text-align: center; }
+  .btn {
+    display: block; width: 100%; padding: 14px; margin-top: 20px;
+    border: none; border-radius: 10px; font-size: 16px; cursor: pointer;
+    background: #4a90d9; color: #fff; transition: opacity 0.2s;
+  }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .progress-wrap { margin-top: 20px; display: none; }
+  .progress-bar { height: 10px; background: #333; border-radius: 6px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #4a90d9, #7fb3ff); transition: width 0.3s; }
+  .progress-text { font-size: 13px; color: #aaa; text-align: center; margin-top: 8px; }
+  .result { margin-top: 20px; text-align: center; display: none; }
+  .download {
+    display: inline-block; padding: 12px 28px; background: #27ae60;
+    color: #fff; text-decoration: none; border-radius: 10px; font-size: 15px;
+  }
+  .error { margin-top: 16px; color: #ff6b6b; text-align: center; font-size: 14px; display: none; }
+  .footer { text-align: center; font-size: 11px; color: #666; margin-top: 24px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🎬 中文字幕生成器</h1>
+  <p class="sub">拖入视频，自动生成中文字幕</p>
+
+  <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:12px 16px;margin-bottom:20px;">
+    <div style="font-size:14px;color:#ccc;">
+      当前账号：<b id="keyStatus" style="color:#7fb3ff;">检查中...</b>
+    </div>
+    <div style="font-size:12px;color:#888;margin-top:6px;">本工具已绑定专用子账号，无需配置，直接使用。</div>
+  </div>
+
+  <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:12px 16px;margin-bottom:20px;">
+    <div style="font-size:14px;color:#ccc;">
+      剩余额度：<b id="balance" style="color:#7fb3ff;">--</b> 分钟
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <input id="codeInput" placeholder="输入授权码（SUB-XXXX）" style="flex:1;padding:8px;border-radius:8px;background:#222;color:#eee;border:1px solid #444;font-size:13px;">
+      <button onclick="activateCode()" style="padding:8px 14px;border-radius:8px;background:#4a90d9;color:#fff;border:none;cursor:pointer;font-size:13px;">激活</button>
+    </div>
+    <div id="codeMsg" style="font-size:12px;color:#999;margin-top:6px;"></div>
+  </div>
+
+  <div class="drop" id="drop">
+    <div class="icon">📁</div>
+    <div>把视频拖到这里，或点击选择</div>
+  </div>
+  <input type="file" id="file" accept="video/*,audio/*" hidden>
+
+  <div class="file-info" id="fileInfo"></div>
+
+  <div style="margin-top:16px;display:flex;gap:10px;align-items:center;">
+    <div style="flex:1;">
+      <label style="font-size:13px;color:#aaa;">源语言：</label>
+      <select id="srcLang" style="width:100%;padding:8px;border-radius:8px;background:#222;color:#eee;border:1px solid #444;font-size:14px;"></select>
+    </div>
+    <button onclick="swapLang()" title="交换语言" style="padding:6px 10px;border-radius:8px;background:#333;color:#eee;border:1px solid #555;cursor:pointer;font-size:16px;margin-top:14px;">⇄</button>
+    <div style="flex:1;">
+      <label style="font-size:13px;color:#aaa;">目标语言：</label>
+      <select id="tgtLang" style="width:100%;padding:8px;border-radius:8px;background:#222;color:#eee;border:1px solid #444;font-size:14px;"></select>
+    </div>
+  </div>
+
+  <div style="margin-top:16px;">
+    <label style="font-size:13px;color:#aaa;">翻译引擎：</label>
+    <select id="engine" style="padding:8px;border-radius:8px;background:#222;color:#eee;border:1px solid #444;font-size:14px;">
+      <option value="auto">自动（Google → 百度降级）</option>
+      <option value="google">Google 翻译</option>
+      <option value="baidu">百度翻译</option>
+    </select>
+  </div>
+
+  <button class="btn" id="startBtn" disabled>开始生成字幕</button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-text" id="progressText">准备中...</div>
+  </div>
+
+  <div class="error" id="error"></div>
+
+  <div class="result" id="result">
+    <a class="download" id="downloadLink" href="#" download>⬇️ 下载中文字幕 (.srt)</a>
+    <div class="usage" id="usage" style="font-size:12px;color:#999;margin-top:10px;"></div>
+  </div>
+
+  <div class="footer">
+    支持常见视频格式（mp4/mkv/mov 等）<br>
+    识别语音 → 自动翻译 → 生成中文字幕
+  </div>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const fileInfo = document.getElementById('fileInfo');
+const startBtn = document.getElementById('startBtn');
+const progressWrap = document.getElementById('progressWrap');
+const progressFill = document.getElementById('progressFill');
+const progressText = document.getElementById('progressText');
+const errorDiv = document.getElementById('error');
+const resultDiv = document.getElementById('result');
+const downloadLink = document.getElementById('downloadLink');
+
+let selectedFile = null;
+
+async function loadLanguages() {
+  try {
+    const r = await fetch('/api/languages');
+    const langs = await r.json();  // {key: 中文名}
+    const src = document.getElementById('srcLang');
+    const tgt = document.getElementById('tgtLang');
+    for (const [key, name] of Object.entries(langs)) {
+      const o1 = document.createElement('option');
+      o1.value = key; o1.textContent = name;
+      src.appendChild(o1);
+      // 目标语言不能是"自动检测"（翻译必须有明确目标）
+      if (key !== 'auto') {
+        const o2 = document.createElement('option');
+        o2.value = key; o2.textContent = name;
+        tgt.appendChild(o2);
+      }
+    }
+    src.value = 'th';  // 默认泰语
+    tgt.value = 'zh';  // 默认中文
+  } catch(e) {}
+}
+
+function swapLang() {
+  const s = document.getElementById('srcLang');
+  const t = document.getElementById('tgtLang');
+  const tmp = s.value; s.value = t.value; t.value = tmp;
+}
+
+async function refreshKey() {
+  try {
+    const r = await fetch('/api/key/status');
+    const d = await r.json();
+    const el = document.getElementById('keyStatus');
+    if (d.stored) {
+      // 后端已脱敏（买家版显示加密串前16位），这里只显示，不二次截断
+      el.textContent = d.dashscope_key;
+      el.style.color = '#27ae60';
+      el.title = d.encrypted ? '已加密存储，运行时自动解密（不暴露明文）'
+                             : '开发者本地账号（未加密）';
+    } else {
+      el.textContent = '未配置';
+      el.style.color = '#ff6b6b';
+    }
+  } catch(e) { document.getElementById('keyStatus').textContent = '读取失败'; }
+}
+
+async function refreshBalance() {
+  try {
+    const r = await fetch('/api/license/status');
+    const d = await r.json();
+    document.getElementById('balance').textContent =
+      Math.floor((d.balance_seconds||0) / 60);
+  } catch(e) {}
+}
+
+async function activateCode() {
+  const code = document.getElementById('codeInput').value.trim();
+  const msgEl = document.getElementById('codeMsg');
+  if (!code) { msgEl.textContent = '请输入授权码'; return; }
+  msgEl.textContent = '激活中...';
+  try {
+    const form = new FormData();
+    form.append('code', code);
+    const r = await fetch('/api/license/activate', { method:'POST', body:form });
+    const d = await r.json();
+    msgEl.textContent = d.msg || (d.ok ? '激活成功' : '激活失败');
+    msgEl.style.color = d.ok ? '#7fb3ff' : '#ff6b6b';
+    if (d.ok) refreshBalance();
+  } catch(e) {
+    msgEl.textContent = '激活失败：' + e.message;
+    msgEl.style.color = '#ff6b6b';
+  }
+}
+
+refreshBalance();
+refreshKey();
+loadLanguages();
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) setFile(fileInput.files[0]);
+});
+
+function setFile(f) {
+  selectedFile = f;
+  fileInfo.textContent = `📄 ${f.name} (${(f.size/1024/1024).toFixed(1)} MB)`;
+  startBtn.disabled = false;
+  resultDiv.style.display = 'none';
+  errorDiv.style.display = 'none';
+}
+
+startBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  startBtn.disabled = true;
+  progressWrap.style.display = 'block';
+  progressFill.style.width = '0%';
+  progressText.textContent = '上传视频...';
+  resultDiv.style.display = 'none';
+  errorDiv.style.display = 'none';
+
+  const form = new FormData();
+  form.append('file', selectedFile);
+  form.append('engine', document.getElementById('engine').value);
+  form.append('source_lang', document.getElementById('srcLang').value);
+  form.append('target_lang', document.getElementById('tgtLang').value);
+
+  try {
+    const resp = await fetch('/api/subtitle', { method: 'POST', body: form });
+    const data = await resp.json();
+    if (data.error === 'license') {
+      errorDiv.textContent = '❌ 无可用额度，请先在上方输入授权码激活';
+      errorDiv.style.display = 'block';
+      startBtn.disabled = false;
+      progressWrap.style.display = 'none';
+      return;
+    }
+    if (!data.task_id) throw new Error(data.msg || '提交失败');
+
+    // 轮询状态
+    const taskId = data.task_id;
+    const timer = setInterval(async () => {
+      const st = await fetch(`/api/status/${taskId}`);
+      const s = await st.json();
+      progressFill.style.width = Math.round((s.progress||0)*100) + '%';
+      progressText.textContent = s.msg || '处理中...';
+
+      if (s.status === 'done') {
+        clearInterval(timer);
+        progressFill.style.width = '100%';
+        downloadLink.href = `/api/download/${taskId}`;
+        resultDiv.style.display = 'block';
+        startBtn.disabled = false;
+        if (s.usage) {
+          const mins = (s.usage.audio_seconds / 60).toFixed(1);
+          document.getElementById('usage').textContent =
+            `本次消耗：识别音频 ${mins} 分钟 · 翻译 ${s.usage.text_chars} 字`;
+        }
+      } else if (s.status === 'error') {
+        clearInterval(timer);
+        errorDiv.textContent = '❌ ' + (s.error || '处理失败');
+        errorDiv.style.display = 'block';
+        startBtn.disabled = false;
+      }
+    }, 1500);
+  } catch (e) {
+    errorDiv.textContent = '❌ ' + e.message;
+    errorDiv.style.display = 'block';
+    startBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
